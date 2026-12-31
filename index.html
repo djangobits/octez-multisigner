@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>octez-connect — Multisig Payload Signer</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --text: #1a1f2e;
+      --muted: #5b6472;
+      --border: #d8dee7;
+      --accent: #0f61ff;
+      --accent-hover: #0a4fd6;
+      --ok: #0a7d33;
+      --err: #c22525;
+      --mono-bg: #eef1f6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #10141b;
+        --card: #1a202b;
+        --text: #e8ecf2;
+        --muted: #9aa4b2;
+        --border: #2c3543;
+        --accent: #4d8dff;
+        --accent-hover: #6ba0ff;
+        --ok: #3fce74;
+        --err: #ff6b6b;
+        --mono-bg: #12161e;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 2.5rem 1rem;
+    }
+    main { width: 100%; max-width: 760px; }
+    h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+    .sub { color: var(--muted); font-size: .9rem; margin-bottom: 1.5rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .card h2 { font-size: .95rem; margin: 0 0 .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    button {
+      font: inherit;
+      padding: .55rem 1.1rem;
+      border-radius: 8px;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      margin-right: .5rem;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.secondary { background: transparent; color: var(--accent); }
+    select {
+      font: inherit;
+      padding: .5rem .6rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      margin-right: .5rem;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: .78rem;
+      background: var(--mono-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: .75rem;
+      word-break: break-all;
+      max-height: 180px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    textarea {
+      width: 100%;
+      min-height: 170px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: .78rem;
+      background: var(--mono-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: .75rem;
+      word-break: break-all;
+    }
+    textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+    textarea.invalid { border-color: var(--err); }
+    #payloadInfo { font-size: .8rem; color: var(--muted); margin-top: .4rem; }
+    #payloadInfo.err { color: var(--err); }
+    .row { margin-bottom: .75rem; }
+    .label { font-size: .8rem; color: var(--muted); margin-bottom: .25rem; }
+    .value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; word-break: break-all; }
+    #status { font-size: .85rem; margin-top: .75rem; color: var(--muted); }
+    #status.ok { color: var(--ok); }
+    #status.err { color: var(--err); }
+    .hidden { display: none; }
+    .badge {
+      display: inline-block;
+      font-size: .75rem;
+      padding: .15rem .55rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      margin-left: .5rem;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>octez-connect <span class="badge">Beacon · sign raw payload</span></h1>
+  <div class="sub">Connect a Tezos wallet via Beacon and sign any multisig payload you paste below (hex, e.g. <code>0x05…</code> packed Micheline).</div>
+
+  <div class="card">
+    <h2>1 · Wallet</h2>
+    <div class="row">
+      <select id="network">
+        <option value="mainnet" selected>mainnet</option>
+        <option value="ghostnet">ghostnet</option>
+      </select>
+      <button id="connect">Connect wallet</button>
+      <button id="disconnect" class="secondary hidden">Disconnect</button>
+    </div>
+    <div class="row hidden" id="accountRow">
+      <div class="label">Connected account</div>
+      <div class="value" id="accountAddress"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Payload</h2>
+    <div class="row">
+      <span class="label">Signing type</span>
+      <select id="signingType" style="margin-left:.5rem;">
+        <option value="auto" selected>auto-detect from prefix</option>
+        <option value="micheline">MICHELINE (05 prefix)</option>
+        <option value="operation">OPERATION (03 prefix)</option>
+        <option value="raw">RAW</option>
+      </select>
+    </div>
+    <textarea id="payload" spellcheck="false" autocomplete="off" placeholder="Paste the hex payload to sign (with or without 0x)…"></textarea>
+    <div id="payloadInfo"></div>
+    <div style="margin-top:.6rem;">
+      <button id="pastePayload" class="secondary">Paste from clipboard</button>
+      <button id="clearPayload" class="secondary">Clear</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3 · Sign</h2>
+    <button id="sign" disabled>Request signature</button>
+    <div id="status"></div>
+    <div class="row hidden" id="sigRow" style="margin-top:1rem;">
+      <div class="label">Signature</div>
+      <div class="mono" id="signature"></div>
+      <div style="margin-top:.5rem;">
+        <button id="copySig" class="secondary">Copy signature</button>
+        <button id="copyJson" class="secondary">Copy JSON (address + pubkey + signature)</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@airgap/beacon-dapp@4.8.1/dist/walletbeacon.dapp.min.js"></script>
+<script>
+  // The payload actually signed is whatever is in the textarea; it is also remembered in
+  // localStorage and can be passed in the URL as #payload=<hex>.
+
+  const { DAppClient, SigningType, NetworkType } = beacon;
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    network: $("network"),
+    connect: $("connect"),
+    disconnect: $("disconnect"),
+    accountRow: $("accountRow"),
+    accountAddress: $("accountAddress"),
+    payload: $("payload"),
+    payloadInfo: $("payloadInfo"),
+    signingType: $("signingType"),
+    pastePayload: $("pastePayload"),
+    clearPayload: $("clearPayload"),
+    sign: $("sign"),
+    status: $("status"),
+    sigRow: $("sigRow"),
+    signature: $("signature"),
+    copySig: $("copySig"),
+    copyJson: $("copyJson"),
+  };
+
+  const STORAGE_KEY = "multisigner:payload";
+
+  // Parses the textarea into { payload, signingType, label } or { error }.
+  function readPayload() {
+    let hex = els.payload.value.replace(/\s+/g, "");
+    if (/^0x/i.test(hex)) hex = hex.slice(2);
+    hex = hex.toLowerCase();
+    if (!hex) return { error: "Enter a payload to sign." };
+    if (!/^[0-9a-f]+$/.test(hex)) return { error: "Payload must be hex (0-9, a-f)." };
+    if (hex.length % 2) return { error: "Hex payload has an odd number of characters." };
+
+    let mode = els.signingType.value;
+    const prefix = hex.slice(0, 2);
+    if (mode === "auto") {
+      mode = prefix === "05" ? "micheline" : prefix === "03" ? "operation" : null;
+      if (!mode) return { error: "Cannot auto-detect signing type (prefix is " + prefix + ", expected 05 or 03). Pick one manually." };
+    } else if (mode === "micheline" && prefix !== "05") {
+      return { error: "MICHELINE payloads must start with 05." };
+    } else if (mode === "operation" && prefix !== "03") {
+      return { error: "OPERATION payloads must start with 03." };
+    }
+    const signingType = { micheline: SigningType.MICHELINE, operation: SigningType.OPERATION, raw: SigningType.RAW }[mode];
+    return { payload: hex, signingType, label: mode };
+  }
+
+  function updateSignButton() {
+    els.sign.disabled = !activeAccount || !!readPayload().error;
+  }
+
+  function onPayloadChange() {
+    const p = readPayload();
+    els.payload.classList.toggle("invalid", !!p.error && els.payload.value.trim() !== "");
+    els.payloadInfo.className = p.error ? "err" : "";
+    els.payloadInfo.textContent = p.error
+      ? p.error
+      : p.label.toUpperCase() + " · " + (p.payload.length / 2) + " bytes";
+    try { localStorage.setItem(STORAGE_KEY, els.payload.value); } catch (_) {}
+    // A previous signature no longer matches what is in the editor.
+    if (lastResult && lastResult.payload !== p.payload) {
+      lastResult = null;
+      els.sigRow.classList.add("hidden");
+      setStatus("");
+    }
+    updateSignButton();
+  }
+
+  function setPayload(text) {
+    els.payload.value = text;
+    onPayloadChange();
+  }
+
+  // Beacon >= 4.2: network is set at instantiation, not in requestPermissions.
+  let dAppClient = null;
+  let activeAccount = null;
+  let lastResult = null;
+
+  function createClient() {
+    const type =
+      els.network.value === "ghostnet" ? NetworkType.GHOSTNET : NetworkType.MAINNET;
+    dAppClient = new DAppClient({
+      name: "octez-connect multisig signer",
+      network: { type },
+    });
+  }
+
+  function setStatus(msg, cls) {
+    els.status.textContent = msg;
+    els.status.className = cls || "";
+  }
+
+  function renderAccount() {
+    const connected = !!activeAccount;
+    els.accountRow.classList.toggle("hidden", !connected);
+    els.disconnect.classList.toggle("hidden", !connected);
+    els.connect.disabled = connected;
+    updateSignButton();
+    if (connected) {
+      els.accountAddress.textContent =
+        activeAccount.address + "  (" + activeAccount.publicKey + ")";
+    }
+  }
+
+  function initialPayload() {
+    const m = location.hash.match(/payload=([^&]+)/);
+    if (m) return decodeURIComponent(m[1]);
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved !== null) return saved;
+    } catch (_) {}
+    return "";
+  }
+
+  els.payload.addEventListener("input", onPayloadChange);
+  els.signingType.addEventListener("change", onPayloadChange);
+  els.clearPayload.addEventListener("click", () => { setPayload(""); els.payload.focus(); });
+  els.pastePayload.addEventListener("click", async () => {
+    try {
+      setPayload((await navigator.clipboard.readText()).trim());
+    } catch (e) {
+      setStatus("Could not read clipboard: " + (e.message || e), "err");
+    }
+  });
+
+  async function init() {
+    setPayload(initialPayload());
+    createClient();
+    activeAccount = await dAppClient.getActiveAccount();
+    renderAccount();
+    if (activeAccount) setStatus("Restored existing Beacon session.", "ok");
+  }
+
+  els.network.addEventListener("change", async () => {
+    if (activeAccount) {
+      await dAppClient.clearActiveAccount();
+      activeAccount = null;
+      renderAccount();
+    }
+    createClient();
+    setStatus("Network set to " + els.network.value + ". Connect your wallet.");
+  });
+
+  els.connect.addEventListener("click", async () => {
+    try {
+      setStatus("Requesting permissions — check your wallet…");
+      const permissions = await dAppClient.requestPermissions();
+      activeAccount = permissions.accountInfo ?? (await dAppClient.getActiveAccount());
+      renderAccount();
+      setStatus("Connected: " + permissions.address, "ok");
+    } catch (e) {
+      setStatus("Connection failed: " + (e.message || e), "err");
+    }
+  });
+
+  els.disconnect.addEventListener("click", async () => {
+    await dAppClient.clearActiveAccount();
+    activeAccount = null;
+    renderAccount();
+    setStatus("Disconnected.");
+  });
+
+  els.sign.addEventListener("click", async () => {
+    // Snapshot the editor now so the result always matches what was sent to the wallet.
+    const p = readPayload();
+    if (p.error) return setStatus(p.error, "err");
+    try {
+      setStatus("Signature request sent — confirm in your wallet…");
+      els.sign.disabled = true;
+      els.sigRow.classList.add("hidden");
+      const response = await dAppClient.requestSignPayload({
+        signingType: p.signingType,
+        payload: p.payload,
+        sourceAddress: activeAccount.address,
+      });
+      lastResult = {
+        address: activeAccount.address,
+        publicKey: activeAccount.publicKey,
+        signingType: p.label,
+        payload: p.payload,
+        signature: response.signature,
+      };
+      if (readPayload().payload !== p.payload) {
+        lastResult = null;
+        return setStatus("Payload was edited while signing — signature discarded, sign again.", "err");
+      }
+      els.signature.textContent = response.signature;
+      els.sigRow.classList.remove("hidden");
+      setStatus("Payload signed.", "ok");
+    } catch (e) {
+      setStatus("Signing failed or rejected: " + (e.message || e), "err");
+    } finally {
+      updateSignButton();
+    }
+  });
+
+  els.copySig.addEventListener("click", () =>
+    navigator.clipboard.writeText(lastResult.signature)
+  );
+  els.copyJson.addEventListener("click", () =>
+    navigator.clipboard.writeText(JSON.stringify(lastResult, null, 2))
+  );
+
+  init();
+</script>
+</body>
+</html>
