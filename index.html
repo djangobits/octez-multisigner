@@ -111,6 +111,10 @@
     #status.ok { color: var(--ok); }
     #status.err { color: var(--err); }
     .hidden { display: none; }
+    .info { font-size: .85rem; }
+    .info p { margin: .75rem 0; }
+    .info p:last-child { margin-bottom: 0; }
+    a { color: var(--accent); }
     .badge {
       display: inline-block;
       font-size: .75rem;
@@ -173,6 +177,18 @@
         <button id="copySig" class="secondary">Copy signature</button>
         <button id="copyJson" class="secondary">Copy JSON (address + pubkey + signature)</button>
       </div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Verify this page</h2>
+    <div class="info">
+      Source code: <a href="https://github.com/djangobits/octez-multisigner" target="_blank" rel="noopener noreferrer">github.com/djangobits/octez-multisigner</a>
+      <p>To check that this page is identical to the code in the repository, run this on macOS or Linux:</p>
+      <div class="mono">git clone https://github.com/djangobits/octez-multisigner.git
+cd octez-multisigner
+curl -fsSL https://djangobits.github.io/octez-multisigner/ -o live.html
+cmp live.html index.html &amp;&amp; echo "identical"</div>
+      <p>This does not cover the Beacon SDK, which is loaded separately from the jsDelivr CDN. <a href="https://github.com/djangobits/octez-multisigner#verify-the-published-page" target="_blank" rel="noopener noreferrer">More details</a></p>
     </div>
   </div>
 </main>
